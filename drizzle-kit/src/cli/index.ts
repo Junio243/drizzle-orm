@@ -6,7 +6,7 @@ import { outputFormat, runWithCliContext } from './context';
 import { DrizzleCliError, errorToEnvelope } from './errors';
 import { highlightSQL } from './highlighter';
 import { check, exportRaw, generate, mcp, migrate, pull, push, skills, studio, up } from './schema';
-import { ormCoreVersions, QueryError } from './utils';
+import { exitAfterFlush, ormCoreVersions, QueryError } from './utils';
 import { error, humanError, humanLog } from './views';
 
 const writeStderr = (message: string) => {
@@ -120,7 +120,7 @@ const main = async () => {
 
 			hook: (event, command) => {
 				const name = getCommandNameWithParents(command);
-				if (event === 'after' && name !== 'studio' && name !== 'mcp') process.exit(0);
+				if (event === 'after' && name !== 'studio' && name !== 'mcp') void exitAfterFlush(process.exitCode ?? 0);
 			},
 			theme: (event) => {
 				if (event.type === 'error') {

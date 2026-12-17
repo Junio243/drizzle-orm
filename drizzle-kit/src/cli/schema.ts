@@ -47,7 +47,7 @@ import {
 	UnsupportedCommandDialectCliError,
 } from './errors';
 import { formatMissingHintsText } from './missing-hints-report';
-import { assertOrmCoreVersion, assertPackages, assertStudioNodeVersion, ormVersionGt } from './utils';
+import { assertOrmCoreVersion, assertPackages, assertStudioNodeVersion, exitAfterFlush, ormVersionGt } from './utils';
 import { assertCollisions, drivers } from './validations/common';
 import type { LibSQLCredentials } from './validations/libsql';
 import { withStyle } from './validations/outputs';
@@ -377,7 +377,7 @@ export const generate = command({
 		const env = await runGenerate(cfg);
 		if (outputFormat() === 'json') process.stdout.write(JSON.stringify(env) + '\n');
 		else if (env.status === 'missing_hints') process.stdout.write(formatMissingHintsText(env));
-		process.exit(statusToExitCode(env.status));
+		await exitAfterFlush(statusToExitCode(env.status));
 	},
 });
 
@@ -426,21 +426,21 @@ export const migrate = command({
 						console.log(
 							"To use 'aws-data-api' driver - please update drizzle-orm to the latest version",
 						);
-						process.exit(1);
+						await exitAfterFlush(1);
 					}
 				} else if (driver === 'pglite') {
 					if (!(await ormVersionGt('0.30.6'))) {
 						console.log(
 							"To use 'pglite' driver - please update drizzle-orm to the latest version",
 						);
-						process.exit(1);
+						await exitAfterFlush(1);
 					}
 				} else if (driver === 'dsql') {
 					if (!(await ormVersionGt('1.0.0-rc.5'))) {
 						console.log(
 							"To use 'dsql' driver - please update drizzle-orm to the >=1.0.0-rc.5 version",
 						);
-						process.exit(1);
+						await exitAfterFlush(1);
 					}
 				} else {
 					assertUnreachable(driver);
@@ -586,7 +586,7 @@ export const push = command({
 		const env = await runPush(cfg);
 		if (outputFormat() === 'json') process.stdout.write(JSON.stringify(env) + '\n');
 		else if (env.status === 'missing_hints') process.stdout.write(formatMissingHintsText(env));
-		process.exit(statusToExitCode(env.status));
+		await exitAfterFlush(statusToExitCode(env.status));
 	},
 });
 
@@ -649,7 +649,7 @@ export const check = command({
 		if (outputFormat() === 'json') process.stdout.write(JSON.stringify(env) + '\n');
 		else if (env.warnings) console.log(env.warnings.map((it) => withStyle.fullWarning(it.message)).join('\n'));
 		else console.log("Everything's fine 🐶🔥");
-		process.exit(statusToExitCode(env.status));
+		await exitAfterFlush(statusToExitCode(env.status));
 	},
 });
 
@@ -704,7 +704,7 @@ export const up = command({
 	handler: async (cfg) => {
 		const env = await runUp(cfg);
 		if (outputFormat() === 'json') process.stdout.write(JSON.stringify(env) + '\n');
-		process.exit(statusToExitCode(env.status));
+		await exitAfterFlush(statusToExitCode(env.status));
 	},
 });
 
@@ -1042,7 +1042,7 @@ export const pull = command({
 	handler: async (cfg) => {
 		const env = await runPull(cfg);
 		if (outputFormat() === 'json') process.stdout.write(JSON.stringify(env) + '\n');
-		process.exit(statusToExitCode(env.status));
+		await exitAfterFlush(statusToExitCode(env.status));
 	},
 });
 
@@ -1091,21 +1091,21 @@ export const studio = command({
 						console.log(
 							"To use 'aws-data-api' driver - please update drizzle-orm to the latest version",
 						);
-						process.exit(1);
+						await exitAfterFlush(1);
 					}
 				} else if (driver === 'pglite') {
 					if (!(await ormVersionGt('0.30.6'))) {
 						console.log(
 							"To use 'pglite' driver - please update drizzle-orm to the latest version",
 						);
-						process.exit(1);
+						await exitAfterFlush(1);
 					}
 				} else if (driver === 'dsql') {
 					if (!(await ormVersionGt('1.0.0-rc.5'))) {
 						console.log(
 							"To use 'dsql' driver - please update drizzle-orm to the >=1.0.0-rc.5 version",
 						);
-						process.exit(1);
+						await exitAfterFlush(1);
 					}
 				} else {
 					assertUnreachable(driver);
@@ -1283,7 +1283,7 @@ export const exportRaw = command({
 			if (env.warnings.length > 0) console.log(env.warnings.join('\n\n'));
 			console.log(env.statements.join('\n'));
 		}
-		process.exit(statusToExitCode(env.status));
+		await exitAfterFlush(statusToExitCode(env.status));
 	},
 });
 
@@ -1348,7 +1348,7 @@ export const skills = command({
 		const skillsDir = resolve(packageRoot, 'skills');
 		if (!existsSync(skillsDir)) {
 			process.stderr.write('Could not locate bundled skills directory.\n');
-			process.exit(1);
+			await exitAfterFlush(1);
 		}
 
 		const { cmd, args } = detectInstaller();
@@ -1361,7 +1361,7 @@ export const skills = command({
 			stdio: 'inherit',
 			shell: onWindows,
 		});
-		// Awaiting child exit prevents the outer brocli `after` hook from racing process.exit(0)
+		// Awaiting child exit prevents the outer brocli `after` hook from racing the exit
 		// past a non-zero child exit code.
 		const exitCode = await new Promise<number>((resolve) => {
 			child.on('error', () => {
@@ -1372,7 +1372,7 @@ export const skills = command({
 				resolve(signal ? 1 : (code ?? 0));
 			});
 		});
-		if (exitCode !== 0) process.exit(exitCode);
+		if (exitCode !== 0) await exitAfterFlush(exitCode);
 
 		// Removes the superseded skills with no prompt. `-y` answers the current prompts, and the ignored stdin
 		// ends a prompt that a later skills CLI adds. The output is piped, so that it is printed only when a
@@ -1397,6 +1397,6 @@ export const skills = command({
 			);
 		}
 
-		process.exit(0);
+		await exitAfterFlush(0);
 	},
 });

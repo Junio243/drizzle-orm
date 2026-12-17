@@ -10,6 +10,36 @@ export const assertExists = (it?: any) => {
 	if (!it) throw new Error();
 };
 
+const flushStream = (stream: NodeJS.WriteStream): Promise<void> =>
+	new Promise((resolve) => {
+		if (stream.destroyed || stream.writableEnded) {
+			resolve();
+			return;
+		}
+		const done = () => {
+			stream.off('error', done);
+			resolve();
+		};
+		stream.once('error', done);
+		// The callback of an empty write runs only after everything queued
+		// before it has been handed to the reader.
+		stream.write('', done);
+	});
+
+/**
+ * Exit only after stdout and stderr have been flushed.
+ *
+ * Writes to a pipe are asynchronous in Node, so calling process.exit()
+ * straight after printing discards whatever the reader has not received
+ * yet: `drizzle-kit export --sql | wc -c` used to lose most of its output
+ * while still exiting 0. Waiting for an empty write to complete on each
+ * stream guarantees the output printed so far reaches the reader first.
+ */
+export const exitAfterFlush = async (code = 0): Promise<never> => {
+	await Promise.all([flushStream(process.stdout), flushStream(process.stderr)]);
+	process.exit(code);
+};
+
 /**
  * @param version
  * @param currentVersion used for tests
